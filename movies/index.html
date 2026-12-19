@@ -570,6 +570,7 @@ button.brow[aria-pressed=true] .tk{outline:2px solid var(--accent);outline-offse
  <div class="userbar">
   <span>Signed in as <b id="meName">…</b></span>
   <button class="btn ghost" id="gdOpen" style="padding:5px 12px;font-size:12px">Guide</button>
+  <button class="btn ghost" id="traktExport" style="padding:5px 12px;font-size:12px" title="Download your ratings as a file Trakt can import">Export for Trakt</button>
   <button class="btn ghost" id="doSignOut" style="padding:5px 12px;font-size:12px">Sign out</button>
   <span class="who"><select id="who"></select></span>
  <div class="prefs">
@@ -863,6 +864,49 @@ $("doSignUp").onclick=async()=>{
   await refreshSession();
 };
 $("doSignOut").onclick=async()=>{ await sb.auth.signOut(); location.reload(); };
+
+/* ---------- export my ratings for Trakt ----------
+   Trakt's importer reads an IMDb-style ratings CSV. Our rows carry TMDB ids, and
+   Trakt checks a bare id as its own id first, so each title is looked up on TMDB
+   for its IMDb id (tt…) before it goes in the file. Stars become Trakt's 1–10:
+   half-steps double cleanly (3.5★ → 7). Only the signed-in member's own ratings. */
+$("traktExport").onclick=async()=>{
+  const btn=$("traktExport");
+  if(!S.me||!S.rows){ alert("Still loading — try again in a moment."); return; }
+  const mine=S.rows.filter(r=>r.user_id===S.me.id&&(r.userRating||0)>0);
+  if(!mine.length){ alert("You haven't rated anything yet."); return; }
+  btn.disabled=true;
+  const label=btn.textContent;
+  const out=[], missed=[];
+  let done=0;
+  const work=mine.slice();
+  async function one(r){
+    const kind=r.type==="tv"?"tv":"movie";
+    let imdb="";
+    try{ const x=await tmdb(`/${kind}/${r.id}/external_ids`); imdb=(x&&x.imdb_id)||""; }catch(e){}
+    done++; btn.textContent=`Exporting ${done}/${mine.length}…`;
+    if(!/^tt\d+$/.test(imdb)){ missed.push(r.title); return; }
+    const d=String(r.diaryDate||r.addedAt||"").slice(0,10)||new Date().toISOString().slice(0,10);
+    out.push({imdb,rating:Math.max(1,Math.min(10,Math.round(r.userRating*2))),date:d,
+      title:r.title||"",type:kind==="tv"?"TV Series":"Movie",year:r.year||""});
+  }
+  async function worker(){ while(work.length) await one(work.shift()); }
+  try{ await Promise.all([worker(),worker(),worker(),worker()]); }
+  finally{ btn.disabled=false; btn.textContent=label; }
+  const q=v=>{ v=String(v==null?"":v); return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; };
+  const lines=["Const,Your Rating,Date Rated,Title,URL,Title Type,Year"];
+  out.sort((a,b)=>a.title.localeCompare(b.title)).forEach(o=>lines.push(
+    [o.imdb,o.rating,o.date,o.title,"https://www.imdb.com/title/"+o.imdb+"/",o.type,o.year].map(q).join(",")));
+  const blob=new Blob([lines.join("\n")+"\n"],{type:"text/csv"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download=`trakt-ratings-${(S.me.email||"me").split("@")[0]}-${new Date().toISOString().slice(0,10)}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  alert(`Exported ${out.length} rating${out.length===1?"":"s"}.`+
+    (missed.length?`\n\n${missed.length} had no IMDb id and were left out:\n• `+missed.slice(0,15).join("\n• ")+(missed.length>15?"\n…":""):"")+
+    "\n\nUpload the file at trakt.tv → Settings → Data → Import (choose the IMDb option).");
+};
 
 /* ================= load ================= */
 /* Supabase caps a plain select at 1000 rows. Across a household that ceiling

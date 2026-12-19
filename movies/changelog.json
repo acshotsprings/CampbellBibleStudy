@@ -2,6 +2,14 @@
   "note": "Newest first. 'at' is an ISO timestamp; omit the time and it shows just the date. 'by' is who asked for it.",
   "releases": [
     {
+      "at": "2026-12-19T08:40:00-06:00",
+      "by": "Chris",
+      "title": "Export your ratings for Trakt",
+      "items": [
+        "New “Export for Trakt” button next to Sign out. It downloads every title you’ve rated as a file Trakt.tv can import, so Trakt (and apps that read from it, like Plex) learns your taste from what you’ve already logged here. Each title is matched by its IMDb id, and your stars become Trakt’s 1–10 scale (3.5★ = 7). It only exports your own ratings, never anyone else’s in the household."
+      ]
+    },
+    {
       "at": "2026-09-05T19:35:00-05:00",
       "by": "Chris",
       "title": "Recommend to each other actually leads with the best match",
